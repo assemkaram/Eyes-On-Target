@@ -150,6 +150,7 @@ const copy =  {
     exists:'That username is already taken.',
     habitDone:'Habit checked in! +15 XP',
     taskDone:'Mission complete! XP added.',
+    taskUndone:'Task marked as active. XP removed.',
     challengeDone:'Challenge complete! Bonus XP earned.',
     already:'Already completed today.',
     taskCreated:'Mission added to your list.',
@@ -266,6 +267,7 @@ const copy =  {
     exists:'اسم المستخدم مستخدم بالفعل.',
     habitDone:'تم تسجيل العادة! +15 XP',
     taskDone:'أنجزت المهمة! تمت إضافة النقاط.',
+    taskUndone:'تم إلغاء إنجاز المهمة وخصم نقاطها.',
     challengeDone:'أنجزت التحدي! حصلت على نقاط إضافية.',
     already:'تم إنجازها النهارده بالفعل.',
     taskCreated:'تمت إضافة المهمة.',
@@ -489,14 +491,89 @@ function openModal(id){$('#'+id).classList.add('show')}function closeModal(id){$
 function applyLanguage(){document.documentElement.lang=lang;document.body.classList.toggle('rtl',lang==='ar');document.body.dir=lang==='ar'?'rtl':'ltr';$$('[data-i18n]').forEach(el=>el.textContent=t(el.dataset.i18n));$('#langBtn').textContent=lang==='en'?'عربي':'EN';$('#authHeading').textContent=authMode==='login'?t('welcome'):t('createAccount');$('#authSub').textContent=authMode==='login'?t('signSub'):t('signUpSub');$('#authSubmit').textContent=authMode==='login'?t('enter'):t('register');if(data)render();const page=location.hash.slice(1);if(page)go(page)}
 function showAuth(){openModal('authModal');$('#authClose').style.display='none';applyLanguage()}
 function setAuth(mode){authMode=mode;$$('.auth-tabs button').forEach(b=>b.classList.toggle('active',b.dataset.auth===mode));applyLanguage();$('#authError').textContent=''}
-function updateStreak(){const last=localStorage.getItem(`eot_last_${currentUser}`);if(last!==today()){const y=new Date();y.setDate(y.getDate()-1);const yesterday=y.toISOString().slice(0,10);data.streak=last===yesterday?(data.streak||0)+1:1;data.bestStreak=Math.max(data.bestStreak||0,data.streak);localStorage.setItem(`eot_last_${currentUser}`,today())}}
+function updateStreak(){
+  const last=localStorage.getItem(`eot_last_${currentUser}`);
+  if(last!==today()){
+    const y=new Date();
+    y.setDate(y.getDate()-1);
+    const yesterday=y.toISOString().slice(0,10);
+    data.streak=last===yesterday?(data.streak||0)+1:1;
+    data.bestStreak=Math.max(data.bestStreak||0,data.streak);
+    localStorage.setItem(`eot_last_${currentUser}`,today());
+  }
+}
+function recalculateStreak(){
+  const activeDays=Object.keys(data.activity||{})
+    .filter(day=>(data.activity[day]||0)>0)
+    .sort();
+  if(!activeDays.length){
+    data.streak=0;
+    localStorage.removeItem(`eot_last_${currentUser}`);
+    return;
+  }
+  const latest=activeDays[activeDays.length-1];
+  const cursor=new Date(`${latest}T12:00:00`);
+  let streak=0;
+  while(data.activity[cursor.toISOString().slice(0,10)]>0){
+    streak++;
+    cursor.setDate(cursor.getDate()-1);
+  }
+  data.streak=streak;
+  data.bestStreak=Math.max(data.bestStreak||0,streak);
+  localStorage.setItem(`eot_last_${currentUser}`,latest);
+}
+function toggleTaskCompletion(task){
+  if(!task)return;
+  if(!task.done){
+    task.done=true;
+    task.doneAt=today();
+    data.completed=(data.completed||0)+1;
+    data.activity[today()]=(data.activity[today()]||0)+1;
+    data.xp+=task.xp||0;
+    updateStreak();
+    toast(t('taskDone'));
+  }else{
+    const completedDate=task.doneAt||today();
+    task.done=false;
+    delete task.doneAt;
+    data.completed=Math.max(0,(data.completed||0)-1);
+    data.xp=Math.max(0,(data.xp||0)-(task.xp||0));
+    if(data.activity[completedDate]){
+      data.activity[completedDate]=Math.max(0,data.activity[completedDate]-1);
+      if(data.activity[completedDate]===0)delete data.activity[completedDate];
+    }
+    recalculateStreak();
+    toast(t('taskUndone'));
+  }
+  save();
+  render();
+}
 function init(){setTimeout(()=>{$('#intro').classList.add('hide');$('#appShell').classList.add('ready')},1500);$('#themeBtn').addEventListener('click',()=>{document.body.classList.toggle('light');localStorage.setItem('eot_theme',document.body.classList.contains('light')?'light':'dark');$('#themeBtn').textContent=document.body.classList.contains('light')?'☾':'☼'});if(localStorage.getItem('eot_theme')==='light'){document.body.classList.add('light');$('#themeBtn').textContent='☾'}$('#langBtn').addEventListener('click',()=>{lang=lang==='en'?'ar':'en';localStorage.setItem('eot_lang',lang);applyLanguage()});
 $$('[data-page]').forEach(b=>b.addEventListener('click',()=>go(b.dataset.page)));$('#openTaskModal').onclick=()=>openModal('taskModal');$('#openHabitModal').onclick=()=>openModal('habitModal');$$('[data-close]').forEach(b=>b.onclick=()=>closeModal(b.dataset.close));$$('.modal-backdrop').forEach(m=>m.addEventListener('click',e=>{if(e.target===m&&m.id!=='authModal')m.classList.remove('show')}));$$('.auth-tabs button').forEach(b=>b.onclick=()=>setAuth(b.dataset.auth));
 $('#authForm').onsubmit=e=>{e.preventDefault();const name=$('#authUsername').value.trim(),pass=$('#authPassword').value;if(authMode==='signup'){if(users[name]){$('#authError').textContent=t('exists');return}users[name]={...structuredClone(seed),password:pass};localStorage.setItem('eot_users',JSON.stringify(users));currentUser=name;data=users[name];toast(t('created'))}else{if(!users[name]||users[name].password!==pass){$('#authError').textContent=t('invalid');return}currentUser=name;data=users[name];toast(t('logged'))}localStorage.setItem('eot_current',currentUser);$('#authModal').classList.remove('show');updateStreak();save();render();go('dashboard')};
 $('#logoutBtn').onclick=()=>{save();localStorage.removeItem('eot_current');currentUser='';data=null;setAuth('login');showAuth()};
 $('#taskForm').onsubmit=e=>{e.preventDefault();data.tasks.unshift({id:uid(),name:$('#taskName').value.trim(),category:$('#taskCategory').value,xp:+$('#taskXp').value,done:false,created:today()});save();render();closeModal('taskModal');e.target.reset();toast(t('taskCreated'))};
 $('#habitForm').onsubmit=e=>{e.preventDefault();data.habits.push({id:uid(),name:$('#habitName').value.trim(),icon:$('#habitIcon').value,done:[],streak:0});save();render();closeModal('habitModal');e.target.reset();toast(t('habitCreated'))};
-$('#tasksList').addEventListener('click',e=>{const item=e.target.closest('.task-item');if(!item)return;const task=data.tasks.find(x=>x.id===item.dataset.id);if(e.target.closest('[data-action="toggle-task"]')&&!task.done){task.done=true;data.completed++;data.activity[today()]=(data.activity[today()]||0)+1;updateStreak();data.xp+=task.xp;save();render();toast(t('taskDone'))}else if(e.target.closest('[data-action="delete-task"]')){data.tasks=data.tasks.filter(x=>x.id!==task.id);save();render()}});$('#dashboardTasks').addEventListener('click',e=>{const item=e.target.closest('.task-item');if(!item)return;const task=data.tasks.find(x=>x.id===item.dataset.id);if(task&&!task.done){task.done=true;data.completed++;data.activity[today()]=(data.activity[today()]||0)+1;updateStreak();data.xp+=task.xp;save();render();toast(t('taskDone'))}});
+$('#tasksList').addEventListener('click',e=>{
+  const item=e.target.closest('.task-item');
+  if(!item)return;
+  const task=data.tasks.find(x=>x.id===item.dataset.id);
+  if(e.target.closest('[data-action="toggle-task"]')){
+    toggleTaskCompletion(task);
+  }else if(e.target.closest('[data-action="delete-task"]')){
+    data.tasks=data.tasks.filter(x=>x.id!==task.id);
+    save();
+    render();
+  }
+});
+$('#dashboardTasks').addEventListener('click',e=>{
+  const item=e.target.closest('.task-item');
+  if(!item)return;
+  const task=data.tasks.find(x=>x.id===item.dataset.id);
+  if(e.target.closest('[data-action="toggle-task"]')){
+    toggleTaskCompletion(task);
+  }
+});
 $('#habitsList').addEventListener('click',e=>{const b=e.target.closest('[data-habit]');if(!b)return;const h=data.habits.find(x=>x.id===b.dataset.habit);if(h.done.includes(today()))return;h.done.push(today());h.streak=(h.streak||0)+1;data.xp+=15;data.activity[today()]=(data.activity[today()]||0)+1;updateStreak();save();render();toast(t('habitDone'))});
 $('#challengesGrid').addEventListener('click',e=>{const b=e.target.closest('[data-challenge]');if(!b)return;const c=challengeDefs.find(x=>x[4]===b.dataset.challenge),key=today()+c[4];if(data.claimed.includes(key))return;data.claimed.push(key);data.xp+=c[3];save();render();renderChallenges();toast(t('challengeDone'))});
 $$('.filter').forEach(b=>b.onclick=()=>{taskFilter=b.dataset.filter;$$('.filter').forEach(x=>x.classList.toggle('active',x===b));renderTasks()});
