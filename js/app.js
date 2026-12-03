@@ -342,17 +342,67 @@ function renderTasks() {
   true)
 }
 function renderHabits() {
-  const list=$('#habitsList');
-  const done=data.habits.filter(h=>h.done.includes(today())).length;
-  $('#habitDoneCount').textContent=`${done}/${data.habits.length}`;
-  list.innerHTML=data.habits.length?data.habits.map(h=> {
-    const checked=h.done.includes(today());
-    return `<article class="habit-card ${checked?'completed':''}"><div class="habit-head"><span class="habit-emoji">${h.icon}</span><span class="habit-streak">♨ ${h.streak||0} ${t('daysLabel')}</span></div><h3>${escapeHtml(h.name)}</h3><p>${checked?'You showed up today. Keep it going!':'A little progress every day.'}</p><button class="primary-btn" data-habit="${h.id}" ${checked?'disabled':''}>${checked?t('completedBtn'):`✓ $ {
-      t('complete')
-    }
-    `}</button></article>`
-  }).join(''):`<div class="empty-state">${t('noHabits')}</div>`
+  const list = $('#habitsList');
+  const done = data.habits.filter(h => h.done.includes(today())).length;
+
+  $('#habitDoneCount').textContent = `${done}/${data.habits.length}`;
+
+  list.innerHTML = data.habits.length
+    ? data.habits.map(h => {
+        const checked = h.done.includes(today());
+        const buttonLabel = checked ? t('completedBtn') : `✓ ${t('complete')}`;
+        const description = checked
+          ? (lang === 'ar' ? 'أنت ملتزم النهارده، كمل!' : 'You showed up today. Keep it going!')
+          : (lang === 'ar' ? 'خطوة صغيرة كل يوم.' : 'A little progress every day.');
+
+        return `
+          <article class="habit-card ${checked ? 'completed' : ''}">
+            <div class="habit-head">
+              <span class="habit-emoji">${h.icon}</span>
+              <span class="habit-streak">♨ ${h.streak || 0} ${t('daysLabel')}</span>
+            </div>
+            <h3>${escapeHtml(h.name)}</h3>
+            <p>${description}</p>
+            <button class="primary-btn" data-habit="${h.id}" aria-pressed="${checked}">
+              ${buttonLabel}
+            </button>
+          </article>
+        `;
+      }).join('')
+    : `<div class="empty-state">${t('noHabits')}</div>`;
 }
+
+function toggleHabitCompletion(habit) {
+  if (!habit) return;
+
+  const todayDate = today();
+  const isCompleted = habit.done.includes(todayDate);
+
+  if (isCompleted) {
+    habit.done = habit.done.filter(date => date !== todayDate);
+    habit.streak = Math.max(0, (habit.streak || 0) - 1);
+    data.xp = Math.max(0, (data.xp || 0) - 15);
+
+    if (data.activity[todayDate]) {
+      data.activity[todayDate] = Math.max(0, data.activity[todayDate] - 1);
+      if (data.activity[todayDate] === 0) delete data.activity[todayDate];
+    }
+
+    recalculateStreak();
+    toast(lang === 'ar' ? 'تم إلغاء إنجاز العادة وخصم 15 XP.' : 'Habit marked as incomplete. 15 XP removed.');
+  } else {
+    habit.done.push(todayDate);
+    habit.streak = (habit.streak || 0) + 1;
+    data.xp = (data.xp || 0) + 15;
+    data.activity[todayDate] = (data.activity[todayDate] || 0) + 1;
+    updateStreak();
+    toast(t('habitDone'));
+  }
+
+  save();
+  render();
+}
+
 function weekValues() {
   let a=[];
   for(let i=6;
@@ -574,7 +624,7 @@ $('#dashboardTasks').addEventListener('click',e=>{
     toggleTaskCompletion(task);
   }
 });
-$('#habitsList').addEventListener('click',e=>{const b=e.target.closest('[data-habit]');if(!b)return;const h=data.habits.find(x=>x.id===b.dataset.habit);if(h.done.includes(today()))return;h.done.push(today());h.streak=(h.streak||0)+1;data.xp+=15;data.activity[today()]=(data.activity[today()]||0)+1;updateStreak();save();render();toast(t('habitDone'))});
+$('#habitsList').addEventListener('click', e => { const button = e.target.closest('[data-habit]'); if (!button) return; const habit = data.habits.find(item => item.id === button.dataset.habit); toggleHabitCompletion(habit); });
 $('#challengesGrid').addEventListener('click',e=>{const b=e.target.closest('[data-challenge]');if(!b)return;const c=challengeDefs.find(x=>x[4]===b.dataset.challenge),key=today()+c[4];if(data.claimed.includes(key))return;data.claimed.push(key);data.xp+=c[3];save();render();renderChallenges();toast(t('challengeDone'))});
 $$('.filter').forEach(b=>b.onclick=()=>{taskFilter=b.dataset.filter;$$('.filter').forEach(x=>x.classList.toggle('active',x===b));renderTasks()});
 applyLanguage();if(currentUser&&users[currentUser]){data=users[currentUser];delete data.password;updateStreak();render();go(location.hash.slice(1)||'dashboard')}else{setAuth('login');showAuth()}
