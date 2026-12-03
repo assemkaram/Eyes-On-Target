@@ -375,26 +375,29 @@ function renderHabits() {
 function toggleHabitCompletion(habit) {
   if (!habit) return;
 
+  // Older saved accounts may not have these fields yet.
+  if (!Array.isArray(habit.done)) habit.done = [];
+  if (!data.activity) data.activity = {};
+
   const todayDate = today();
   const isCompleted = habit.done.includes(todayDate);
 
   if (isCompleted) {
     habit.done = habit.done.filter(date => date !== todayDate);
-    habit.streak = Math.max(0, (habit.streak || 0) - 1);
-    data.xp = Math.max(0, (data.xp || 0) - 15);
+    habit.streak = Math.max(0, (Number(habit.streak) || 0) - 1);
+    data.xp = Math.max(0, (Number(data.xp) || 0) - 15);
 
-    if (data.activity[todayDate]) {
-      data.activity[todayDate] = Math.max(0, data.activity[todayDate] - 1);
-      if (data.activity[todayDate] === 0) delete data.activity[todayDate];
-    }
+    const activityCount = Number(data.activity[todayDate]) || 0;
+    if (activityCount <= 1) delete data.activity[todayDate];
+    else data.activity[todayDate] = activityCount - 1;
 
     recalculateStreak();
-    toast(lang === 'ar' ? 'تم إلغاء إنجاز العادة وخصم 15 XP.' : 'Habit marked as incomplete. 15 XP removed.');
+    toast(lang === 'ar' ? 'تم إلغاء إنجاز العادة.' : 'Habit marked as incomplete.');
   } else {
     habit.done.push(todayDate);
-    habit.streak = (habit.streak || 0) + 1;
-    data.xp = (data.xp || 0) + 15;
-    data.activity[todayDate] = (data.activity[todayDate] || 0) + 1;
+    habit.streak = (Number(habit.streak) || 0) + 1;
+    data.xp = (Number(data.xp) || 0) + 15;
+    data.activity[todayDate] = (Number(data.activity[todayDate]) || 0) + 1;
     updateStreak();
     toast(t('habitDone'));
   }
@@ -624,7 +627,15 @@ $('#dashboardTasks').addEventListener('click',e=>{
     toggleTaskCompletion(task);
   }
 });
-$('#habitsList').addEventListener('click', e => { const button = e.target.closest('[data-habit]'); if (!button) return; const habit = data.habits.find(item => item.id === button.dataset.habit); toggleHabitCompletion(habit); });
+$('#habitsList').addEventListener('click', e => {
+  const button = e.target.closest('button[data-habit]');
+  if (!button || !$('#habitsList').contains(button)) return;
+  e.preventDefault();
+  const habitId = button.getAttribute('data-habit');
+  const habit = data.habits.find(item => String(item.id) === habitId);
+  if (!habit) return;
+  toggleHabitCompletion(habit);
+});
 $('#challengesGrid').addEventListener('click',e=>{const b=e.target.closest('[data-challenge]');if(!b)return;const c=challengeDefs.find(x=>x[4]===b.dataset.challenge),key=today()+c[4];if(data.claimed.includes(key))return;data.claimed.push(key);data.xp+=c[3];save();render();renderChallenges();toast(t('challengeDone'))});
 $$('.filter').forEach(b=>b.onclick=()=>{taskFilter=b.dataset.filter;$$('.filter').forEach(x=>x.classList.toggle('active',x===b));renderTasks()});
 applyLanguage();if(currentUser&&users[currentUser]){data=users[currentUser];delete data.password;updateStreak();render();go(location.hash.slice(1)||'dashboard')}else{setAuth('login');showAuth()}
